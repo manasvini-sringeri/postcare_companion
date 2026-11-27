@@ -1,17 +1,31 @@
-# Virtual environment
-venv/
 
-# Local database
-postcare.db
-
-# Python files
+# Python
 __pycache__/
-*.pyc
-.pytest_cache/
-
-# Notebooks and secrets
-.ipynb_checkpoints/
+*.py[cod]
+.venv/
+venv/
 .env
 
-# Large raw data (describe where to download it in docs/DATASETS.md)
-data/raw/
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Model outputs - large files
+models/saved/*.pkl
+models/saved/*.joblib
+models/saved/*.pt
+models/saved/*.pth
+
+# Temporary files
+*.tmp
+*.log
+
+# Generated caches
+.cache/
