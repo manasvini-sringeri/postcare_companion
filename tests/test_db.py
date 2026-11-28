@@ -73,3 +73,16 @@ def test_alerts():
     assert len(db.get_alerts(only_open=True)) == 1
     db.acknowledge_alert(alert_id)
     assert len(db.get_alerts(only_open=True)) == 0
+
+
+
+def test_risk_scores():
+    db.save_risk_score("P100", "green", "green", ["none"])
+    db.save_risk_score("P100", "amber", "amber", ["[R001] temp"],
+                       ml_probability=0.3, ml_level="medium", top_factors=["a"])
+    latest = db.get_latest_risk("P100")
+    assert latest["final_level"] == "amber"
+    assert latest["reasons"] == ["[R001] temp"]
+    assert latest["top_factors"] == ["a"]
+    assert len(db.get_risk_history("P100")) == 2
+    assert [r["final_level"] for r in db.list_latest_risks()] == ["amber"]

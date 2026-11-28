@@ -72,6 +72,19 @@ CREATE TABLE IF NOT EXISTS alerts (
     created_time  TEXT NOT NULL,
     acknowledged  INTEGER NOT NULL DEFAULT 0
 );
+
+
+CREATE TABLE IF NOT EXISTS risk_scores (
+    score_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id        TEXT NOT NULL,
+    created_time      TEXT NOT NULL,
+    rule_level        TEXT NOT NULL,
+    ml_probability    REAL,
+    ml_level          TEXT,
+    final_level       TEXT NOT NULL,
+    reasons_json      TEXT NOT NULL,
+    top_factors_json  TEXT
+);
 """
 
 
@@ -220,7 +233,7 @@ def save_checkin(patient_id, date, answers):
 def get_checkins(patient_id):
     with connect() as conn:
         rows = _rows(conn.execute(
-            "SELECT * FROM checkins WHERE patient_id = ? ORDER BY date", (patient_id,)
+                        "SELECT * FROM checkins WHERE patient_id = ? ORDER BY date, checkin_id", (patient_id,)
         ))
     for r in rows:
         r["answers"] = json.loads(r.pop("answers_json"))
@@ -294,6 +307,56 @@ def get_alerts(patient_id=None, only_open=False):
     with connect() as conn:
         return _rows(conn.execute(query, params))
 
+# ---------- Risk scores ----------
+
+def save_risk_score(patient_id, rule_level, final_level, reasons,
+                    ml_probability=None, ml_level=None, top_factors=None,
+                    created_time=None):
+    """Save one risk assessment. reasons is a list of text lines."""
+    with connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO risk_scores (patient_id, created_time, rule_level, "
+            "ml_probability, ml_level, final_level, reasons_json, top_factors_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (patient_id, created_time or now_str(), rule_level, ml_probability,
+             ml_level, final_level, json.dumps(reasons), json.dumps(top_factors or [])),
+        )
+        return cur.lastrowid
+
+
+def _risk_from_row(row):
+    data = dict(row)
+    data["reasons"] = json.loads(data.pop("reasons_json"))
+    data["top_factors"] = json.loads(data.pop("top_factors_json") or "[]")
+    return data
+
+
+def get_latest_risk(patient_id):
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM risk_scores WHERE patient_id = ? ORDER BY score_id DESC LIMIT 1",
+            (patient_id,),
+        ).fetchone()
+    return _risk_from_row(row) if row else None
+
+
+def get_risk_history(patient_id):
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM risk_scores WHERE patient_id = ? ORDER BY score_id", (patient_id,)
+        ).fetchall()
+    return [_risk_from_row(r) for r in rows]
+
+
+def list_latest_risks():
+    """The most recent risk score of every patient (used by the dashboard)."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT r.* FROM risk_scores r JOIN "
+            "(SELECT patient_id, MAX(score_id) AS m FROM risk_scores GROUP BY patient_id) x "
+            "ON r.score_id = x.m ORDER BY r.patient_id"
+        ).fetchall()
+    return [_risk_from_row(r) for r in rows]
 
 def acknowledge_alert(alert_id):
     with connect() as conn:
