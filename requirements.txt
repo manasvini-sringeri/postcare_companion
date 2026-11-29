@@ -1,8 +1,10 @@
 streamlit
 pandas
 numpy
+jsonschema
 scikit-learn
 xgboost
+joblib
 shap
 matplotlib
 pytest
