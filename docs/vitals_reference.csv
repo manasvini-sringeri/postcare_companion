@@ -1,0 +1,10 @@
+column_name,kind,display_name,unit,plausible_min,plausible_max,normal_low,normal_high,amber_low_lt,amber_low_rule,red_low_lt,red_low_rule,amber_high_gte,amber_high_rule,red_high_gte,red_high_rule,combination_rule_ids,applies_to,measurement_frequency,notes,review_status
+temp_c,measured,Body temperature,celsius,35.0,42.0,36.0,37.5,,,,,38.0,R09,,,R06,all,daily,Same scale as check-in question Q02. Fever with wound discharge is red via R06 (needs Q10).,not_clinically_reviewed
+heart_rate,measured,Heart rate (pulse),bpm,30,220,60,100,50,R25,,,100,R24,130,R23,,all,daily,Resting reading.,not_clinically_reviewed
+spo2,measured,Oxygen saturation,percent,70,100,95,100,94,R20,90,R19,,,,,,all,daily,Fingertip pulse oximeter. Not reliable with cold hands or nail polish.,not_clinically_reviewed
+systolic,measured,Systolic blood pressure,mmHg,60,250,100,139,100,R22,90,R21,,,,,,all,daily,High-side alerts not defined in this version.,not_clinically_reviewed
+diastolic,measured,Diastolic blood pressure,mmHg,30,150,60,89,,,,,,,,,,all,daily,Display and trend only. No alert rule.,not_clinically_reviewed
+resp_rate,measured,Breathing rate,breaths_per_min,6,60,12,20,,,,,21,R27,25,R26,,all,daily,Count at rest for 60 seconds.,not_clinically_reviewed
+weight_kg,measured,Body weight,kg,20,300,,,,,,,,,,,,all,daily,No absolute limit. Alert uses 3-day change (next row).,not_clinically_reviewed
+weight_change_3d_kg,derived,Weight change over 3 days,kg,-20,20,,,,,,,2.0,R28,,,,heart_failure,derived,"weight_kg today minus weight_kg 3 days ago, rounded to 2 decimals.",not_clinically_reviewed
+missed_reading_streak_days,derived,Consecutive days with no readings,days,0,14,,,,,,,2,R29,,,,all,derived,A day counts as missed when all seven vitals are blank.,not_clinically_reviewed

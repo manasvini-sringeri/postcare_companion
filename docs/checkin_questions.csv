@@ -1,0 +1,16 @@
+question_id,display_order,question_text,input_type,options,min_value,max_value,unit,required,auto_filled,maps_to_field,condition_scope,show_if,linked_rule_ids
+Q01,1,How is your pain today? (0 = none; 10 = worst),slider,,0,10,score_0_10,true,false,checkins.pain_score,all,,R08;R14
+Q02,2,What is your temperature today? (skip if not measured),number,,35.0,42.0,celsius,false,false,checkins.temperature,all,,R06;R09;R10
+Q03,3,Are you feeling feverish?,yes_no,yes|no,,,,false,false,checkins.symptoms.feeling_feverish,all,Q02 is empty,R01;R07;R10;R15
+Q04,4,Are you short of breath?,single_select,none|mild|moderate|severe,,,,true,false,checkins.symptoms.breathlessness,all,,R01;R02;R07;R15
+Q05,5,Do you have chest pain?,yes_no,yes|no,,,,true,false,checkins.symptoms.chest_pain,all,,R01;R03;R07;R15
+Q06,6,Have you had any bleeding?,single_select,none|minor|heavy,,,,true,false,checkins.symptoms.bleeding,all,,R01;R04;R07;R15
+Q07,7,Did you faint today?,yes_no,yes|no,,,,true,false,checkins.symptoms.fainting,all,,R01;R05;R07;R15
+Q08,8,Do you feel dizzy?,yes_no,yes|no,,,,false,false,checkins.symptoms.dizziness,all,,R01;R07;R15
+Q09,9,Is your wound red or swollen?,yes_no,yes|no,,,,true,false,checkins.symptoms.wound_redness,surgical;wound;orthopaedic,,R01;R07;R15
+Q10,10,Is there any discharge from your wound?,yes_no,yes|no,,,,true,false,checkins.symptoms.wound_discharge,surgical;wound;orthopaedic,,R01;R06;R07;R15
+Q11,11,Is there new or increased swelling in your legs?,yes_no,yes|no,,,,true,false,checkins.symptoms.leg_swelling,heart_failure;orthopaedic,,R01;R07;R15
+Q12,12,Have you been vomiting?,yes_no,yes|no,,,,false,false,checkins.symptoms.vomiting,all,,R01;R07;R15
+Q13,13,Did you take your medicines today?,auto_confirm,all_taken|some_missed|none_taken,,,,true,true,checkins.medicines_taken,all,,R11;R13;R16
+Q14,14,Did you do your exercises today?,yes_no,yes|no|not_scheduled,,,,true,true,checkins.rehab_done,all,,R13;R16
+Q15,15,Anything else you want to tell your care team? (optional),free_text,,,,,false,false,checkins.notes,all,,
