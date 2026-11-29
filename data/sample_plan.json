@@ -1,0 +1,117 @@
+{
+  "patient": { "patient_id": "P100", "age_group": "60-70", "sex": "F" },
+  "admission": {
+    "primary_diagnosis": "Osteoarthritis right knee",
+    "procedure": "Right total knee replacement",
+    "admission_date": "2026-11-10",
+    "discharge_date": "2026-11-15"
+  },
+  "medications": [
+    {
+      "name": "Paracetamol", "dose": "500 mg", "route": "oral",
+      "frequency_per_day": 3, "as_needed": false, "timing": "after food",
+      "duration_days": 5, "ongoing": false, "instructions": null,
+      "source_sentence": "Tab Paracetamol 500 mg TDS after food x 5 days",
+      "needs_review": false
+    },
+    {
+      "name": "Ibuprofen", "dose": "400 mg", "route": "oral",
+      "frequency_per_day": 2, "as_needed": false, "timing": "after food",
+      "duration_days": 5, "ongoing": false, "instructions": null,
+      "source_sentence": "Tab Ibuprofen 400 mg BD after food x 5 days",
+      "needs_review": false
+    },
+    {
+      "name": "Enoxaparin", "dose": "40 mg", "route": "subcutaneous",
+      "frequency_per_day": 1, "as_needed": false, "timing": null,
+      "duration_days": 14, "ongoing": false, "instructions": null,
+      "source_sentence": "Inj. Enoxaparin 40 mg SC OD x 14 days",
+      "needs_review": false
+    },
+    {
+      "name": "Pantoprazole", "dose": "40 mg", "route": "oral",
+      "frequency_per_day": 1, "as_needed": false, "timing": "before breakfast",
+      "duration_days": 10, "ongoing": false, "instructions": null,
+      "source_sentence": "Tab Pantoprazole 40 mg OD before breakfast x 10 days",
+      "needs_review": false
+    },
+    {
+      "name": "Calcium with Vitamin D", "dose": null, "route": "oral",
+      "frequency_per_day": 1, "as_needed": false, "timing": null,
+      "duration_days": null, "ongoing": true, "instructions": "Continue until told to stop",
+      "source_sentence": "Tab Calcium with Vit D OD, continue",
+      "needs_review": true
+    }
+  ],
+  "follow_ups": [
+    {
+      "type": "clinic_visit", "description": "Orthopaedic OPD review",
+      "department": "Orthopaedics", "date": null, "after_days": 14,
+      "source_sentence": "Orthopaedic OPD review after 2 weeks.",
+      "needs_review": false
+    },
+    {
+      "type": "suture_removal", "description": "Suture removal",
+      "department": "Orthopaedics", "date": null, "after_days": 12,
+      "source_sentence": "Suture removal on day 12.",
+      "needs_review": false
+    },
+    {
+      "type": "lab_test", "description": "Repeat CBC",
+      "department": null, "date": "2026-11-22", "after_days": null,
+      "source_sentence": "CBC to be repeated on 22 Nov 2026.",
+      "needs_review": false
+    }
+  ],
+  "pending_investigations": [
+    {
+      "test": "Wound swab culture", "expected_date": null, "after_days": 3,
+      "source_sentence": "Wound swab culture, report expected in 3 days.",
+      "needs_review": false
+    }
+  ],
+  "rehab": [
+    {
+      "activity": "Ankle pumps", "frequency_per_day": 12, "duration_minutes": null,
+      "instructions": "10 repetitions every hour while awake",
+      "source_sentence": "Ankle pumps 10 times every hour while awake.",
+      "needs_review": false
+    },
+    {
+      "activity": "Walker-assisted walking", "frequency_per_day": 3, "duration_minutes": 10,
+      "instructions": null,
+      "source_sentence": "Walker-assisted walking 3 times a day for 10 minutes.",
+      "needs_review": false
+    },
+    {
+      "activity": "Knee bending exercises", "frequency_per_day": 2, "duration_minutes": null,
+      "instructions": "As shown by the physiotherapist",
+      "source_sentence": "Knee bending exercises twice daily as shown by physiotherapist.",
+      "needs_review": false
+    }
+  ],
+  "restrictions": [
+    { "category": "wound_care", "text": "Keep wound dry", "source_sentence": "Keep wound dry." },
+    { "category": "driving", "text": "No driving for 6 weeks", "source_sentence": "No driving for 6 weeks." },
+    { "category": "activity", "text": "Do not sit on low chairs", "source_sentence": "Do not sit on low chairs." }
+  ],
+  "red_flags": [
+    {
+      "sign": "Fever above 38 C", "urgency": "call_doctor",
+      "action": "Contact the hospital the same day",
+      "source_sentence": "Fever above 38 C, redness or discharge from the wound, calf pain or swelling"
+    },
+    {
+      "sign": "Redness or discharge from the wound", "urgency": "call_doctor",
+      "action": "Contact the hospital the same day", "source_sentence": null
+    },
+    {
+      "sign": "Calf pain or swelling", "urgency": "call_doctor",
+      "action": "Contact the hospital the same day", "source_sentence": null
+    },
+    {
+      "sign": "Breathlessness or chest pain", "urgency": "emergency",
+      "action": "Go to the emergency department", "source_sentence": null
+    }
+  ]
+}

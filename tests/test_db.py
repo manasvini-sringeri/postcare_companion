@@ -73,3 +73,33 @@ def test_alerts():
     assert len(db.get_alerts(only_open=True)) == 1
     db.acknowledge_alert(alert_id)
     assert len(db.get_alerts(only_open=True)) == 0
+
+
+
+def test_risk_scores():
+    db.save_risk_score("P100", "green", "green", ["none"])
+    db.save_risk_score("P100", "amber", "amber", ["[R001] temp"],
+                       ml_probability=0.3, ml_level="medium", top_factors=["a"])
+    latest = db.get_latest_risk("P100")
+    assert latest["final_level"] == "amber"
+    assert latest["reasons"] == ["[R001] temp"]
+    assert latest["top_factors"] == ["a"]
+    assert len(db.get_risk_history("P100")) == 2
+    assert [r["final_level"] for r in db.list_latest_risks()] == ["amber"]
+
+def test_latest_checkin():
+    assert db.get_latest_checkin("P100") is None
+    db.save_checkin("P100", "2026-11-16", {"pain": 3})
+    db.save_checkin("P100", "2026-11-17", {"pain": 5})
+    db.save_checkin("P100", "2026-11-17", {"pain": 6})
+    assert db.get_latest_checkin("P100")["answers"]["pain"] == 6
+
+
+def test_patient_overview_with_and_without_plan():
+    db.save_patient("P100", "60-70", "F")
+    db.save_plan("P100", SAMPLE_PLAN)
+    db.save_patient("P101")
+    overview = {p["patient_id"]: p for p in db.list_patient_overview()}
+    assert overview["P100"]["diagnosis"] == "Right total knee replacement"
+    assert overview["P100"]["discharge_date"] == "2026-11-15"
+    assert overview["P101"]["diagnosis"] is None
