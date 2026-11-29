@@ -1,0 +1,22 @@
+extracted_medicine,eml_candidate,review_status,review_note
+Acetaminophen,Paracetamol (acetaminophen),synonym,Confirmed name equivalent
+Albuterol inhaler,Salbutamol,synonym_formulation_review,Ingredient synonym; verify inhaler formulation
+Amoxicillin-clavulanate,Amoxicillin + clavulanic acid,combination_candidate,Combination medicine; verify formulation
+Aspirin,,unmatched_requires_review,No confirmed reference match
+Atorvastatin,atorvastatin,exact_normalized_match,Exact normalized name match
+Carvedilol,carvedilol,exact_normalized_match,Exact normalized name match
+Cephalexin,Cefalexin,spelling_variant,Name spelling variant
+Ciprofloxacin,ciprofloxacin,exact_normalized_match,Exact normalized name match
+Docusate,Docusate sodium,salt_form_review,Verify salt and formulation
+Ferrous sulfate,Ferrous salt,broader_category_review,EML entry is broader; not an exact match
+Furosemide,furosemide,exact_normalized_match,Exact normalized name match
+Ibuprofen,ibuprofen,exact_normalized_match,Exact normalized name match
+Naproxen,naproxen,exact_normalized_match,Exact normalized name match
+Ondansetron,ondansetron,exact_normalized_match,Exact normalized name match
+Oral rehydration solution,Oral rehydration salts,formulation_review,Related terminology; verify formulation
+Pantoprazole,,unmatched_requires_review,No confirmed reference match
+Paracetamol,Paracetamol (acetaminophen),synonym,Same medicine as the EML entry; alternative name shown in brackets
+Potassium chloride,potassium chloride,exact_normalized_match,Exact normalized name match
+Prednisone,prednisone,exact_normalized_match,Exact normalized name match
+Salbutamol,salbutamol,exact_normalized_match,Exact normalized name match
+Tamsulosin,,unmatched_requires_review,No confirmed reference match

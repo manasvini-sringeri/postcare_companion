@@ -1,0 +1,11 @@
+{
+    "model_name": "PostCare Companion Readmission Predictor",
+    "model_version": "1.0.0",
+    "prediction_target": "readmission_30d",
+    "prediction_horizon": "30 days",
+    "predicted_readmission_probability": 0.0229115493142169,
+    "above_exploratory_threshold": false,
+    "exploratory_threshold": 0.122749,
+    "status": "Experimental prototype - not clinically validated",
+    "disclaimer": "Experimental model estimate only. This model is not clinically validated and must not be used for diagnosis, clinical triage, or autonomous treatment decisions."
+}

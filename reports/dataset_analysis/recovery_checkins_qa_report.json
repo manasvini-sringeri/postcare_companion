@@ -1,0 +1,35 @@
+{
+  "dataset": "synthetic_recovery_checkins.csv",
+  "records": 140,
+  "patients": 10,
+  "records_per_patient": 14,
+  "date_range": {
+    "start": "2026-11-16",
+    "end": "2026-11-29"
+  },
+  "missing_values": {
+    "patient_id": 0,
+    "diagnosis_group": 0,
+    "day_number": 0,
+    "checkin_date": 0,
+    "pain_score_0_10": 0,
+    "temperature_c": 50,
+    "feeling_feverish": 0,
+    "symptoms_reported": 125,
+    "medicines_taken_today": 0,
+    "rehabilitation_or_activity_done": 0,
+    "free_text_note": 124,
+    "data_type": 0,
+    "clinical_status": 0
+  },
+  "sequence_errors": 0,
+  "date_sequence_errors": 0,
+  "diagnosis_inconsistencies": 0,
+  "duplicate_patient_dates": 0,
+  "invalid_pain_scores": 0,
+  "invalid_temperatures": 0,
+  "synthetic_labels_valid": true,
+  "clinical_status": "not_assessed",
+  "validation_pass": true,
+  "issues": []
+}

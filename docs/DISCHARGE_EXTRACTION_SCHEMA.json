@@ -1,0 +1,75 @@
+{
+    "summary_id": "string",
+    "patient": {
+        "patient_id": "string_or_null",
+        "age_group": "string_or_null",
+        "sex": "string_or_null",
+        "language": "string_or_null"
+    },
+    "admission": {
+        "primary_diagnosis": "string_or_null",
+        "procedure": "string_or_null",
+        "admission_date": "date_or_null",
+        "discharge_date": "date_or_null"
+    },
+    "medications": [
+        {
+            "name": "string_or_null",
+            "dose": "string_or_null",
+            "route": "string_or_null",
+            "frequency": "string_or_null",
+            "times_per_day": "number_or_null",
+            "timing": "string_or_null",
+            "duration": "string_or_null",
+            "special_instructions": "string_or_null",
+            "source_text_span": "string"
+        }
+    ],
+    "follow_ups": [
+        {
+            "type": "string_or_null",
+            "target_date": "date_or_null",
+            "interval": "string_or_null",
+            "department": "string_or_null",
+            "source_text_span": "string"
+        }
+    ],
+    "pending_investigations": [
+        {
+            "test_name": "string_or_null",
+            "expected_date": "date_or_null",
+            "date_basis": "string_or_null",
+            "source_text_span": "string"
+        }
+    ],
+    "rehab": [
+        {
+            "activity": "string_or_null",
+            "frequency": "string_or_null",
+            "duration": "string_or_null",
+            "progression_note": "string_or_null",
+            "source_text_span": "string"
+        }
+    ],
+    "restrictions": [
+        {
+            "type": "string_or_null",
+            "instruction": "string_or_null",
+            "source_text_span": "string"
+        }
+    ],
+    "red_flags": [
+        {
+            "symptom": "string_or_null",
+            "urgency_level": "string_or_null",
+            "action": "string_or_null",
+            "source_text_span": "string"
+        }
+    ],
+    "human_review": {
+        "required": "boolean",
+        "reasons": [
+            "string"
+        ]
+    }
+}

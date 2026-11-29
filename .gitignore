@@ -28,3 +28,6 @@ models/saved/*.pth
 
 # Generated caches
 .cache/
+
+# Include the PostCare inference model
+!models/saved/postcare_readmission_xgb_v1.joblib
