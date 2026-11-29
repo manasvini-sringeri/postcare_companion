@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { api } from '../services/api';
 import type {
   DailyCheckIn,
   MissedFollowUp,
@@ -73,6 +74,23 @@ export function AddPatientPanel({
   const [followUpDays, setFollowUpDays] = useState(14);
   const [adherencePct, setAdherencePct] = useState(100);
   const [dischargeSummary, setDischargeSummary] = useState('');
+    const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPdfError(null);
+    setPdfLoading(true);
+    try {
+      setDischargeSummary(await api.extractDischargeSummary(file));
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setPdfLoading(false);
+      e.target.value = ''; // allow re-uploading the same file
+    }
+  };
 
   // Optional initial post-discharge check-in
   const [includeInitialCheckIn, setIncludeInitialCheckIn] = useState(true);
@@ -466,7 +484,7 @@ export function AddPatientPanel({
           </div>
         </div>
 
-        <div>
+               <div>
           <label
             htmlFor="add-patient-summary"
             className="block text-xs font-medium text-slate-700 mb-1"
@@ -475,13 +493,16 @@ export function AddPatientPanel({
           </label>
           <textarea
             id="add-patient-summary"
-            rows={2}
+            rows={6}
             value={dischargeSummary}
             onChange={(e) => setDischargeSummary(e.target.value)}
             placeholder="Key discharge medications, monitoring targets, and red-flag escalation thresholds..."
             className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
           />
-        </div>
+
+          <div className="mt-2 flex items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100">
+              {pdfLoading ? 'Reading PDF…' :
 
         <div className="border-t border-slate-200 pt-4 space-y-3">
           <div className="flex items-center justify-between">
