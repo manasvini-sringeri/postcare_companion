@@ -1,4 +1,4 @@
-"""Replays data/simulated_vitals.csv through the safety rules and checks the intended stories.
+"""Replays data/processed/simulated_vitals.csv through the safety rules and checks the intended stories.
 Run from repo root: python tests/test_demo_stories.py"""
 import csv, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -12,7 +12,7 @@ PROFILE = {"P01": "surgical", "P02": "heart_failure", "P03": "surgical",
 
 def load():
     pts = {}
-    for r in csv.DictReader(open("data/simulated_vitals.csv", newline="")):
+    for r in csv.DictReader(open("data/processed/simulated_vitals.csv", newline="")):
         pts.setdefault(r["patient_id"], []).append(r)
     return pts
 
@@ -35,7 +35,7 @@ def replay(pid, rows):
 
 
 def test_format_and_columns():
-    with open("data/simulated_vitals.csv", newline="") as f:
+    with open("data/processed/simulated_vitals.csv", newline="") as f:
         header = next(csv.reader(f))
     assert header == ["patient_id", "day", "date"] + VITALS
     pts = load()

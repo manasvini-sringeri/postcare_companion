@@ -1,228 +1,217 @@
-import sys
-import types
-from datetime import datetime
+"""Unit tests for ml_features.py and engine.py. Run from repo root: python tests/test_engine.py"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from src.risk import ml_features as mf
+from src.risk.engine import RiskEngine, combine_levels, replay_simulated, EXPECTED_DEMO
 
-import pytest
-
-import db
-import engine
-import ml_features
-import reminders
-
-NOW = datetime(2026, 11, 20, 12, 0)
-
-RULES_CSV = """rule_id,condition,rule_type,field,operator,value,days,level,message_to_patient,action_for_clinician,source_link,reviewed_by,review_date
-T01,all,vital,temp_c,>=,38.0,,amber,High temperature,Call patient,,test,
-T02,all,vital,spo2,<,92,,red,Very low oxygen,Urgent call,,test,
-T03,all,checkin_answer,chest_pain,==,yes,,red,Chest pain,Urgent call,,test,
-T04,all,trend,pain,rising,,3,amber,Pain rising,Call patient,,test,
-T05,all,adherence,medicine,<,60,2,amber,Missed medicines,Call patient,,test,
-T06,heart failure,trend,weight_kg,rise_by,2,3,amber,Weight gain,Call patient,,test,
-"""
-
-ADHERENCE_PLAN = {
-    "patient": {"patient_id": "P300"},
-    "admission": {"primary_diagnosis": "Test condition", "discharge_date": "2026-11-15"},
-    "medications": [{"name": "Paracetamol", "dose": "500 mg", "frequency_per_day": 3,
-                     "as_needed": False, "duration_days": 5, "ongoing": False,
-                     "timing": None}],
-    "follow_ups": [], "pending_investigations": [], "rehab": [],
-    "restrictions": [], "red_flags": [],
-}
+T = "2026-11-29"
+PLAN = {"admission": {"primary_diagnosis": "Knee replacement", "admission_date": "2026-11-20",
+                      "discharge_date": "2026-11-25"},
+        "patient": {"age_group": "[60-70)"}, "medications": [{"name": "A", "changed": True}, {"name": "B"}],
+        "red_flags": [{"symptom": "wound discharge", "urgency": "go to emergency"},
+                      {"symptom": "dizziness", "urgency": "call doctor"}]}
 
 
-@pytest.fixture(autouse=True)
-def temp_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "test.db")
-    db.init_db()
+def day(n):
+    return f"2026-11-{n:02d}"
 
 
-@pytest.fixture
-def rules(tmp_path):
-    path = tmp_path / "rules.csv"
-    path.write_text(RULES_CSV, encoding="utf-8")
-    return engine.load_rules(path)
+def vit(n, **kw):
+    r = {"date": day(n), "temp_c": "36.8", "heart_rate": "75", "spo2": "98", "systolic": "120",
+         "diastolic": "78", "resp_rate": "15", "weight_kg": "70.0"}
+    r.update({k: ("" if v is None else str(v)) for k, v in kw.items()})
+    return r
 
 
-def ids(fired):
-    return [f["rule_id"] for f in fired]
+def blank(n):
+    return {"date": day(n), **{c: "" for c in mf.VITAL_COLS}}
 
 
-def add_checkins(patient_id, pain_values, first_day=17):
-    for i, pain in enumerate(pain_values):
-        db.save_checkin(patient_id, f"2026-11-{first_day + i}", {"pain": pain})
+class StubModel:
+    def __init__(self, p): self.p = p
+    def predict_proba(self, X): return [[1 - self.p, self.p]]
 
 
-def save_plan_for(patient_id, diagnosis="Test condition"):
-    db.save_patient(patient_id)
-    db.save_plan(patient_id, {"admission": {"primary_diagnosis": diagnosis,
-                                            "discharge_date": "2026-11-15"}})
+def run(vitals=(), checkins=(), events=(), plan=PLAN, profile="surgical", **kw):
+    eng = kw.pop("eng", None) or RiskEngine()
+    return eng, eng.assess("PX", kw.pop("today", T), plan, checkins, vitals, events, profile, **kw)
 
 
-# ---------- Rules file ----------
-
-def test_sample_rules_load():
-    assert len(engine.load_rules(engine.SAMPLE_RULES_PATH)) == 13
+def ids(res): return [f["rule_id"] for f in res["fired"]]
 
 
-def test_invalid_rule_file_gives_clear_error(tmp_path):
-    path = tmp_path / "bad.csv"
-    path.write_text(
-        "rule_id,condition,rule_type,field,operator,value,days,level,"
-        "message_to_patient,action_for_clinician\n"
-        "X1,all,banana,temp_c,>=,38,,amber,msg,act\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="rule_type"):
-        engine.load_rules(path)
+# ---------- features ----------
+def test_features():
+    f = mf.discharge_features(PLAN)
+    assert f["length_of_stay"] == 5 and f["num_medications"] == 2 and f["medication_change"] is True
+    assert f["primary_diagnosis_group"] == "musculoskeletal" and f["age_group"] == "[60-70)"
+    assert "prior_visits" in mf.missing_features(f)
+    assert mf.diagnosis_group("Diabetic foot infection") == "diabetes"
+    assert mf.diagnosis_group("Heart failure") == "circulatory"
+    assert mf.normalize_plan(PLAN)["red_flags"][0] == {"symptom": "wound_discharge", "urgency": "emergency"}
+    assert mf.moving_average([1] * 6) == [] and mf.moving_average(list(range(1, 9))) == [4.0, 5.0]
 
 
-# ---------- Rule types ----------
-
-def test_vital_rule(rules):
-    db.save_vitals("P300", "2026-11-20 08:00:00", temp_c=38.4)
-    db.save_vitals("P301", "2026-11-20 08:00:00", temp_c=36.9)
-    fired = engine.evaluate_rules("P300", NOW, rules)
-    assert ids(fired) == ["T01"]
-    assert fired[0]["level"] == "amber"
-    assert "38.4" in fired[0]["reason"]
-    assert engine.evaluate_rules("P301", NOW, rules) == []
-
-
-def test_red_rules_come_first(rules):
-    db.save_vitals("P300", "2026-11-20 08:00:00", temp_c=38.4, spo2=90)
-    assert ids(engine.evaluate_rules("P300", NOW, rules)) == ["T02", "T01"]
+def test_context_derived_fields():
+    vit_rows = [vit(26, weight_kg=70.0), vit(27), vit(28, weight_kg=71.0), vit(29, weight_kg=72.4)]
+    ctx = mf.build_context(vitals=vit_rows, today=T)
+    assert ctx["vitals"]["weight_change_3d_kg"] == 2.4 and ctx["vitals"]["missed_reading_streak_days"] == 0
+    ctx = mf.build_context(vitals=[vit(26), blank(27), blank(28), blank(29)], today=T)
+    assert ctx["vitals"]["missed_reading_streak_days"] == 3 and ctx["vitals"]["spo2"] is None
+    assert mf.build_context(today=T)["vitals"]["missed_reading_streak_days"] == 0   # no vitals tracked
+    ctx = mf.build_context(checkins=[{"date": T, "temperature": None}], vitals=[vit(29, temp_c=37.9)], today=T)
+    assert ctx["checkin"]["temperature"] == 37.9
 
 
-def test_future_readings_are_ignored(rules):
-    db.save_vitals("P300", "2026-11-21 08:00:00", temp_c=39.0)
-    assert engine.evaluate_rules("P300", NOW, rules) == []
+# ---------- rule types through the engine ----------
+def test_vital_rules():
+    _, r = run([vit(29, spo2=88)])
+    assert r["final_level"] == "red" and "R19" in ids(r) and "R20" not in ids(r)
+    _, r = run([vit(29, heart_rate=110)])
+    assert r["final_level"] == "amber" and ids(r) == ["R24"]
 
 
-def test_checkin_answer_rule(rules):
-    db.save_checkin("P300", "2026-11-20", {"chest_pain": "Yes"})
-    db.save_checkin("P301", "2026-11-20", {"chest_pain": "no"})
-    assert ids(engine.evaluate_rules("P300", NOW, rules)) == ["T03"]
-    assert engine.evaluate_rules("P301", NOW, rules) == []
+def test_checkin_symptom_rules():
+    _, r = run(checkins=[{"date": T, "symptoms": {"breathlessness": "severe"}}])
+    assert r["final_level"] == "red" and "R02" in ids(r)
+    _, r = run(checkins=[{"date": T, "symptoms": {"feeling_feverish": "yes"}}])
+    assert ids(r) == ["R10"] and r["final_level"] == "amber"
 
 
-def test_pain_trend_rule(rules):
-    add_checkins("P300", [2, 3, 4, 5])
-    add_checkins("P301", [2, 3, 3, 5])
-    assert "T04" in ids(engine.evaluate_rules("P300", NOW, rules))
-    assert "T04" not in ids(engine.evaluate_rules("P301", NOW, rules))
+def test_discharge_red_flag_rules_with_reason():
+    _, r = run(checkins=[{"date": T, "symptoms": {"wound_discharge": "yes"}}])
+    assert "R01" in ids(r) and r["final_level"] == "red"
+    assert "wound_discharge" in next(f for f in r["fired"] if f["rule_id"] == "R01")["reason"]
+    _, r = run(checkins=[{"date": T, "symptoms": {"dizziness": "yes"}}])
+    assert ids(r) == ["R07"] and r["final_level"] == "amber"
 
 
-def test_condition_rule_only_applies_to_matching_condition(rules):
-    for patient_id, diagnosis in (("P300", "Heart failure"), ("P301", "Knee replacement")):
-        save_plan_for(patient_id, diagnosis)
-        for i, kg in enumerate([70.0, 70.5, 71.2, 72.5]):
-            db.save_vitals(patient_id, f"2026-11-{17 + i} 08:00:00", weight_kg=kg)
-    assert "T06" in ids(engine.evaluate_rules("P300", NOW, rules))
-    assert "T06" not in ids(engine.evaluate_rules("P301", NOW, rules))
+def test_combination_rule():
+    _, r = run([vit(29, temp_c=38.6)], [{"date": T, "symptoms": {"wound_discharge": "yes"}}])
+    assert "R06" in ids(r) and "R09" not in ids(r) and r["final_level"] == "red"
+    _, r = run([vit(29, temp_c=38.6)], [{"date": T, "symptoms": {"wound_discharge": "yes"}}], profile="heart_failure")
+    assert "R06" not in ids(r) and "R09" in ids(r)
 
 
-def test_adherence_rule(rules):
-    reminders.activate_plan(ADHERENCE_PLAN)
-    assert "T05" in ids(engine.evaluate_rules("P300", NOW, rules))
-    for event in db.get_events("P300"):
-        if event["type"] == "medicine":
-            reminders.mark_done(event["event_id"], NOW)
-    assert "T05" not in ids(engine.evaluate_rules("P300", NOW, rules))
+def test_trend_rules():
+    cis = [{"date": day(n), "pain_score": p, "symptoms": {}} for n, p in zip((27, 28, 29), (3, 5, 7))]
+    _, r = run(checkins=cis)
+    assert "R08" in ids(r)
+    cis = [{"date": day(n), "pain_score": p, "symptoms": {}} for n, p in zip(range(16, 30), [2,2,2,3,3,3,4,4,4,5,5,5,6,6])]
+    _, r = run(checkins=cis)
+    assert "R14" in ids(r)
+    cis = [{"date": day(n), "pain_score": 2, "symptoms": {}} for n in range(16, 22)]   # <7 days: no MA trend
+    assert "R14" not in ids(run(checkins=cis)[1])
 
 
-def test_no_tasks_means_no_adherence_alert(rules):
-    assert "T05" not in ids(engine.evaluate_rules("P300", NOW, rules))
+def test_adherence_rules():
+    ev = [{"type": "medication", "status": "missed", "critical": True, "due_time": f"{T}T08:00"},
+          {"type": "medication", "status": "missed", "critical": True, "due_time": f"{T}T20:00"}]
+    _, r = run(events=ev)
+    assert "R11" in ids(r) and r["final_level"] == "amber"
+    ev = [{"type": "medication", "status": s, "due_time": f"{day(n)}T08:00"}
+          for n in (28, 29) for s in ("done", "missed", "missed")]
+    _, r = run(events=ev)
+    assert "R13" in ids(r)
+    _, r = run(events=[{"type": "follow_up", "status": "missed", "due_time": f"{day(28)}T10:00"}])
+    assert "R12" in ids(r)
 
 
-# ---------- Final assessment ----------
-
-def test_assess_saves_score_and_creates_alert_once(rules):
-    db.save_vitals("P300", "2026-11-20 08:00:00", temp_c=38.5)
-    result = engine.assess("P300", NOW, rules=rules, use_ml=False)
-    assert result["final_level"] == "amber"
-    assert len(db.get_alerts("P300", only_open=True)) == 1
-    assert db.get_latest_risk("P300")["final_level"] == "amber"
-    engine.assess("P300", NOW, rules=rules, use_ml=False)
-    assert len(db.get_alerts("P300", only_open=True)) == 1      # no duplicate alert
-    assert len(db.get_risk_history("P300")) == 2
+def test_missed_readings_rule():
+    _, r = run([vit(27), blank(28), blank(29)])
+    assert ids(r) == ["R29"]
+    _, r = run([vit(27), vit(28), blank(29)])
+    assert ids(r) == []
 
 
-def test_green_when_nothing_fires(rules):
-    db.save_vitals("P300", "2026-11-20 08:00:00", temp_c=36.8, spo2=97)
-    result = engine.assess("P300", NOW, rules=rules, use_ml=False)
-    assert result["final_level"] == "green"
-    assert result["reasons"] == []
-    assert db.get_alerts("P300") == []
-    assert "No warning signs" in result["message"]
+def test_weight_rule_heart_failure_only():
+    rows = [vit(26, weight_kg=80), vit(29, weight_kg=82.5)]
+    assert "R28" in ids(run(rows, profile="heart_failure")[1])
+    assert "R28" not in ids(run(rows, profile="surgical")[1])
 
 
-def test_red_message_mentions_emergency(rules):
-    db.save_vitals("P300", "2026-11-20 08:00:00", spo2=90)
-    result = engine.assess("P300", NOW, rules=rules, use_ml=False)
-    assert result["final_level"] == "red"
-    assert "emergency" in result["message"].lower()
+# ---------- ML integration ----------
+def test_combine_levels_caps_ml():
+    assert combine_levels("green", "red") == "amber"
+    assert combine_levels("green", "amber") == "amber"
+    assert combine_levels("red", "amber") == "red" and combine_levels("green", "green") == "green"
 
 
-# ---------- ML part ----------
-
-def test_ml_error_does_not_break_assessment(rules, monkeypatch):
-    save_plan_for("P300")
-    monkeypatch.setattr(ml_features, "get_ml_result", lambda plan, extras=None: {"error": "model missing"})
-    result = engine.assess("P300", NOW, rules=rules)
-    assert result["final_level"] == "green"
-    assert result["ml"]["error"] == "model missing"
-
-
-@pytest.mark.parametrize("ml_level, expected", [("low", "green"), ("medium", "green"), ("high", "amber")])
-def test_ml_level_mapping(rules, monkeypatch, ml_level, expected):
-    save_plan_for("P300")
-    monkeypatch.setattr(ml_features, "get_ml_result",
-                        lambda plan, extras=None: {"probability": 0.4, "level": ml_level, "top_factors": []})
-    assert engine.assess("P300", NOW, rules=rules)["final_level"] == expected
+def test_ml_alone_never_red():
+    for s in (0.05, 0.2, 0.5, 0.99):
+        _, r = run(ml_score=s)
+        assert r["final_level"] != "red", s
+    _, r = run(ml_score=0.2)
+    assert r["final_level"] == "amber" and r["explanation"]["ml_only"] and r["alerts_created"] == []
+    _, r = run(ml_score=0.5)
+    assert r["final_level"] == "amber" and r["alerts_created"] == ["R18"]
+    _, r = run(ml_score=0.05)
+    assert r["final_level"] == "green"
 
 
-def test_high_ml_risk_gives_amber_alert_never_red(rules, monkeypatch):
-    save_plan_for("P300")
-    monkeypatch.setattr(ml_features, "get_ml_result", lambda plan, extras=None: {
-        "probability": 0.42, "level": "high", "top_factors": ["length_of_stay", "num_medications"]})
-    result = engine.assess("P300", NOW, rules=rules)
-    assert result["final_level"] == "amber"
-    assert any("[ML]" in reason for reason in result["reasons"])
-    alerts = db.get_alerts("P300", only_open=True)
-    assert len(alerts) == 1 and alerts[0]["reason"].startswith("[ML]")
-    assert db.get_latest_risk("P300")["ml_probability"] == 0.42
+def test_ml_does_not_hide_red_rule():
+    _, r = run([vit(29, spo2=85)], ml_score=0.01)
+    assert r["final_level"] == "red"
+    _, r = run([vit(29, spo2=85)], ml_score=0.9)
+    assert r["final_level"] == "red" and not r["explanation"]["ml_only"]
 
 
-def test_build_and_align_features():
-    plan = {"patient": {"age_group": "60-70", "sex": "F"},
-            "admission": {"primary_diagnosis": "X", "admission_date": "2026-11-10",
-                          "discharge_date": "2026-11-15"},
-            "medications": [{}, {}, {}], "follow_ups": []}
-    features = ml_features.build_features(plan)
-    assert features["length_of_stay"] == 5 and features["num_medications"] == 3
-    aligned, missing = ml_features.align_features(
-        features, ["time_in_hospital", "num_medications", "num_lab_procedures"],
-        aliases={"time_in_hospital": "length_of_stay"})
-    assert aligned == {"time_in_hospital": 5, "num_medications": 3, "num_lab_procedures": None}
-    assert missing == ["num_lab_procedures"]
+def test_model_object_used_and_factors_saved():
+    eng = RiskEngine(model=StubModel(0.4))
+    _, r = run(eng=eng, ml_top_factors=["length_of_stay", "num_medications", "age_group"])
+    assert r["ml_score"] == 0.4 and r["final_level"] == "amber"
+    row = eng.latest_score("PX")
+    assert row["ml_score"] == 0.4 and "length_of_stay" in row["explanation"]
+    _, r = run()                       # no model -> rules only
+    assert r["ml_score"] is None and r["final_level"] == "green"
 
 
-def test_load_feature_names_accepts_list_or_dict(tmp_path):
-    (tmp_path / "a.json").write_text('["x", "y"]', encoding="utf-8")
-    (tmp_path / "b.json").write_text('{"features": ["x", "y"]}', encoding="utf-8")
-    assert ml_features.load_feature_names(tmp_path / "a.json") == ["x", "y"]
-    assert ml_features.load_feature_names(tmp_path / "b.json") == ["x", "y"]
-    assert ml_features.load_feature_names(tmp_path / "none.json") is None
+# ---------- saving and alerts ----------
+def test_alert_dedup_and_ack():
+    eng = RiskEngine()
+    bad = [vit(29, spo2=85)]
+    _, a = run(bad, eng=eng)
+    assert a["alerts_created"] and not a["alerts_updated"]
+    _, b = run(bad, eng=eng)                                  # same day again
+    assert not b["alerts_created"] and b["alerts_updated"]
+    assert len(eng.open_alerts("PX")) == len(a["alerts_created"])
+    nxt = {**vit(29, spo2=85), "date": "2026-11-30"}
+    _, c = run([vit(29, spo2=85), nxt], eng=eng, today="2026-11-30")   # next day, still low
+    assert "R19" in ids(c) and not c["alerts_created"] and "R19" in c["alerts_updated"]
+    alert = next(a for a in eng.open_alerts("PX") if a["rule_id"] == "R19")
+    assert alert["times_seen"] == 3 and alert["first_date"] == T
+    eng.acknowledge(alert["alert_id"])
+    dec = {**vit(29, spo2=85), "date": "2026-12-01"}
+    _, d = run([dec], eng=eng, today="2026-12-01")
+    assert "R19" in d["alerts_created"]                       # fires again after acknowledgement
 
 
-def test_model_skipped_when_too_many_inputs_missing(monkeypatch):
-    fake = types.ModuleType("ml_score")
-    fake.predict_risk = lambda features: {"probability": 0.1, "level": "low", "top_factors": []}
-    monkeypatch.setitem(sys.modules, "ml_score", fake)
-    plan = {"patient": {}, "admission": {}, "medications": [{}]}
+def test_risk_score_saved_once_per_day():
+    eng = RiskEngine()
+    run([vit(29)], eng=eng); run([vit(29, spo2=85)], eng=eng)
+    n = eng.db.execute("SELECT COUNT(*) FROM risk_scores WHERE patient_id='PX' AND date=?", (T,)).fetchone()[0]
+    assert n == 1 and eng.latest_score("PX")["final_level"] == "red"
 
-    monkeypatch.setattr(ml_features, "load_feature_names", lambda path=None: ["a", "b", "c"])
-    assert "error" in ml_features.get_ml_result(plan)
 
-    monkeypatch.setattr(ml_features, "load_feature_names", lambda path=None: ["num_medications", "b"])
-    result = ml_features.get_ml_result(plan)
-    assert result["missing_inputs"] == ["b"] and "error" not in result
+def test_alert_only_for_alerting_rules():
+    _, r = run(ml_score=0.2)          # R17 has no create_alert action
+    assert r["alerts_created"] == []
+
+
+# ---------- simulated patients ----------
+def test_simulated_patients_levels():
+    eng = RiskEngine()
+    res = replay_simulated(eng)
+    for pid, expected in EXPECTED_DEMO.items():
+        assert res[pid]["pattern"] == expected, (pid, res[pid]["pattern"])
+    assert res["P01"]["open_alerts"] == res["P05"]["open_alerts"] == res["P06"]["open_alerts"] == 0
+    p3 = {a["rule_id"] for a in eng.open_alerts("P03")}
+    assert {"R19", "R21", "R23", "R26"} <= p3
+    assert all(a["reason"] for a in eng.open_alerts())
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    for t in tests:
+        t(); print("PASS", t.__name__)
+    print(f"{len(tests)} tests passed")
