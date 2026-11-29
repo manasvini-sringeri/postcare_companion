@@ -1,0 +1,22 @@
+# Python (patient app)
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+
+# Node (clinician dashboard)
+node_modules/
+dist/
+.vite/
+
+# Secrets and local settings
+.env
+.env.local
+.env.*.local
+
+# Databases and logs
+*.db
+*.log
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
