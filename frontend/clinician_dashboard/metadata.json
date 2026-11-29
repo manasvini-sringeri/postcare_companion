@@ -1,0 +1,6 @@
+{
+  "name": "Post-Hospital Discharge Clinician Dashboard",
+  "description": "Research prototype clinician dashboard for monitoring post-hospital discharge patients with simulated daily check-ins and risk-tiered triage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
