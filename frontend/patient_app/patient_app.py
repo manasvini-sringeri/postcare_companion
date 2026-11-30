@@ -10,20 +10,22 @@ from pathlib import Path
 
 import streamlit as st
 
+from discharge_extractor import extract_plan
+from adapter import extraction_to_plan
+
 ROOT = Path(__file__).resolve().parents[2]       # repo root (contains src/, docs/, data/, frontend/)
 sys.path.insert(0, str(ROOT))                    # enables: from src.risk.engine import RiskEngine
 for sub in ("src/app", "src/plan", "src/extraction"):
     sys.path.insert(0, str(ROOT / sub))          # enables: import db, import reminders, validate, extract
+sys.path.insert(0, str(ROOT / "src" / "extraction"))
 
 import db                                        # noqa: E402
 import reminders                                 # noqa: E402
 from validate import validate_plan               # noqa: E402
 from src.risk.engine import RiskEngine           # noqa: E402
 
-try:
-    from extract import extract_plan             # EDIT THIS LINE: your teammate's module and function
-except Exception:
-    extract_plan = None
+from src.extraction.discharge_extractor import extract_plan
+from src.extraction.adapter import extraction_to_plan
 
 DISCLAIMER = ("Research prototype. Not clinically validated and not medical advice. "
               "In an emergency, contact emergency services.")
@@ -270,8 +272,10 @@ def page_load():
                      "this file, or use the sample plan.")
         else:
             try:
-                plan = extract_plan(text)
-                st.session_state.draft = json.loads(plan) if isinstance(plan, str) else plan
+                extraction = extract_plan(text)
+                plan, review_notes = extraction_to_plan(extraction)
+                st.session_state.draft = plan
+                st.session_state.extraction_review_notes = review_notes
             except Exception as err:
                 st.error(f"Could not read this summary: {err}")
     if c2.button("Use sample plan (demo)"):
@@ -279,6 +283,11 @@ def page_load():
             st.session_state.draft = json.load(f)
     if st.session_state.get("draft"):
         show_draft(st.session_state.draft)
+        review_notes = st.session_state.get("extraction_review_notes", [])
+        if review_notes:
+            st.warning("Some extracted information needs verification:")
+            for note in review_notes:
+                st.write("- ", note)
 
 
 # ---------------------------------------------------------------- page 2

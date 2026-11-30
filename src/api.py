@@ -1,4 +1,5 @@
 import io
+from src.app import db
 from src.extraction.discharge_extractor import extract_discharge_summary_general
 from datetime import date, timedelta
 from typing import Any
@@ -168,3 +169,17 @@ async def extract_discharge_summary(file: UploadFile = File(...)):
         "text": text,
         "extraction": extracted_data
     }
+
+@app.get("/api/db/patients")
+def get_db_patients():
+    return db.list_patient_overview()
+
+
+@app.get("/api/patients/{patient_id}/checkins")
+def get_patient_checkins(patient_id: str):
+    checkins = db.get_checkins(patient_id)
+
+    if not checkins:
+        raise HTTPException(404, "No check-ins found")
+
+    return checkins

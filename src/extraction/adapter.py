@@ -5,16 +5,22 @@ This is a mapping layer, not a clinical decision-maker.
 Ambiguous or missing information is flagged for human review.
 """
 
+import re
+
 
 def _number(value):
-    """Convert a numeric value to an integer; do not guess from free text."""
+    """Extract a positive number from values such as 5 or '5 days'."""
     if value is None or isinstance(value, bool):
         return None
-    try:
-        number = float(value)
-        return int(number) if number.is_integer() and number > 0 else None
-    except (TypeError, ValueError):
+
+    match = re.search(r"\d+(?:\.\d+)?", str(value))
+
+    if not match:
         return None
+
+    number = float(match.group())
+
+    return int(number) if number.is_integer() and number > 0 else None
 
 
 def _text(value):

@@ -19,4 +19,27 @@ export const api = {
     const data = await res.json();
     return data.text as string;
   },
+
+  getPatientCheckins: async (patientId: string) => {
+    const res = await fetch(
+      `${BASE}/api/patients/${encodeURIComponent(patientId)}/checkins`
+    );
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.detail ?? 'Failed to fetch patient check-ins');
+    }
+
+    return await res.json();
+  },
+
+  getDbPatients: async () => {
+    const res = await fetch(`${BASE}/api/db/patients`);
+
+    if (!res.ok) {
+      throw new Error('Failed to fetch database patients');
+    }
+
+    return await res.json();
+  },
 };
