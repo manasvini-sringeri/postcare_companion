@@ -36,6 +36,131 @@ interface DbCheckin {
   };
 }
 
+
+
+function mapDbPatientToRecord(
+  patient: DbPatient,
+  rawCheckins: DbCheckin[]
+): PatientRecord {
+  const sorted = [...rawCheckins].sort(
+    (a, b) => a.date.localeCompare(b.date)
+  );
+
+  const checkIns = sorted.map((entry, index) => {
+    const answers = entry.answers || {};
+    const symptoms = answers.symptoms || {};
+
+    const positiveSymptoms = Object.entries(symptoms).filter(
+      ([, value]) =>
+        value === true ||
+        (typeof value === 'string' &&
+          !['no', 'none', 'false', 'mild'].includes(value.toLowerCase()))
+    );
+
+    const pain = Number(answers.pain_score ?? answers.pain ?? 0);
+    const temperature =
+      answers.temperature == null ? null : Number(answers.temperature);
+
+    const severeSymptom = positiveSymptoms.some(([name, value]) => {
+      const symptomName = name.toLowerCase();
+      return (
+        (symptomName.includes('breathlessness') &&
+          String(value).toLowerCase() === 'severe') ||
+        symptomName.includes('chest_pain') ||
+        (symptomName.includes('bleeding') &&
+          String(value).toLowerCase() === 'severe')
+      );
+    });
+
+    const symptomCount = positiveSymptoms.length;
+    const symptomScore = severeSymptom ? 8 : symptomCount > 0 ? 4 : 0;
+
+    const flagged =
+      severeSymptom ||
+      (temperature !== null && temperature >= 38) ||
+      pain >= 7;
+
+    const noteParts: string[] = [];
+
+    if (answers.difficulties) {
+      noteParts.push(String(answers.difficulties));
+    }
+
+    if (symptomCount > 0) {
+      noteParts.push(
+        positiveSymptoms
+          .map(([name, value]) => `${name.replaceAll('_', ' ')}: ${value}`)
+          .join(', ')
+      );
+    }
+
+    if (answers.wellbeing) {
+      noteParts.push(`Wellbeing: ${answers.wellbeing}`);
+    }
+
+    return {
+      dayNumber: index + 1,
+      checkinDate: entry.date,
+      completed: true,
+      medicationTaken: Boolean(
+        answers.medication_taken ?? answers.medicationTaken ?? false
+      ),
+      symptomScore,
+      symptomCount,
+      painScore: pain,
+      temperatureC: temperature,
+      keyVitalLabel: 'Temperature',
+      keyVitalValue:
+        temperature === null ? '—' : `${temperature.toFixed(1)} °C`,
+      patientNote: noteParts.join(' | ') || 'No additional note',
+      flagged,
+    };
+  });
+
+  const latest = checkIns[checkIns.length - 1];
+
+  let riskLevel: 'Red' | 'Amber' | 'Green' = 'Green';
+
+  if (latest?.flagged) {
+    riskLevel = 'Red';
+  } else if (
+    latest &&
+    (latest.symptomCount > 0 || latest.painScore >= 4)
+  ) {
+    riskLevel = 'Amber';
+  }
+
+  const dischargeDate = patient.discharge_date || new Date().toISOString().slice(0, 10);
+  const daysSinceDischarge = Math.max(
+    0,
+    Math.floor(
+      (new Date().getTime() - new Date(dischargeDate).getTime()) /
+        (1000 * 60 * 60 * 24)
+    )
+  );
+
+  return {
+    patientId: patient.patient_id,
+    riskLevel,
+    primaryDiagnosis: patient.diagnosis || 'Diagnosis unavailable',
+    dischargeDate,
+    daysSinceDischarge,
+    followUpDays: Math.max(14, checkIns.length),
+    adherencePct: checkIns.length > 0 ? 100 : 0,
+    carePathway: 'Post-Discharge Monitoring',
+    dischargeSummary: 'Patient information retrieved from the live Patient App database.',
+    checkIns,
+    missedFollowUps: [],
+    pendingInvestigations: [],
+    mlRisk: {
+      riskProbability: 0,
+      riskTier: 'Low',
+      modelNote: 'No validated ML risk prediction is connected to this live record.',
+      topFactors: [],
+    },
+  };
+}
+
 function LiveCheckinsPanel() {
   const [patients, setPatients] = useState<DbPatient[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -235,6 +360,51 @@ export default function App() {
   const [patients, setPatients] = useState<PatientRecord[]>(() =>
     repositoryRef.current!.loadPatients(false)
   );
+  useEffect(() => {
+  let cancelled = false;
+
+  async function loadLivePatients() {
+    try {
+      const dbPatients: DbPatient[] = await api.getDbPatients();
+
+      const livePatients = await Promise.all(
+        dbPatients.map(async (patient) => {
+          try {
+            const checkins: DbCheckin[] =
+              await api.getPatientCheckins(patient.patient_id);
+
+            return mapDbPatientToRecord(patient, checkins);
+          } catch {
+            return mapDbPatientToRecord(patient, []);
+          }
+        })
+      );
+
+      if (!cancelled) {
+        setPatients((current) => {
+          const liveIds = new Set(
+            livePatients.map((patient) => patient.patientId)
+          );
+
+          const demoOnly = current.filter(
+            (patient) => !liveIds.has(patient.patientId)
+          );
+
+          return [...livePatients, ...demoOnly];
+        });
+      }
+    } catch (error) {
+      console.error("Could not load live patients:", error);
+    }
+  }
+
+  void loadLivePatients();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
+
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
     () => patients[0]?.patientId ?? null
   );
