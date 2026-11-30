@@ -10,22 +10,21 @@ from pathlib import Path
 
 import streamlit as st
 
+# Set up project paths BEFORE importing project modules
+ROOT = Path(__file__).resolve().parents[2]
+
+sys.path.insert(0, str(ROOT))
+
+for sub in ("src/app", "src/plan", "src/extraction"):
+    sys.path.insert(0, str(ROOT / sub))
+
+# Project imports
+import db
+import reminders
+from validate import validate_plan
+from src.risk.engine import RiskEngine
 from discharge_extractor import extract_plan
 from adapter import extraction_to_plan
-
-ROOT = Path(__file__).resolve().parents[2]       # repo root (contains src/, docs/, data/, frontend/)
-sys.path.insert(0, str(ROOT))                    # enables: from src.risk.engine import RiskEngine
-for sub in ("src/app", "src/plan", "src/extraction"):
-    sys.path.insert(0, str(ROOT / sub))          # enables: import db, import reminders, validate, extract
-sys.path.insert(0, str(ROOT / "src" / "extraction"))
-
-import db                                        # noqa: E402
-import reminders                                 # noqa: E402
-from validate import validate_plan               # noqa: E402
-from src.risk.engine import RiskEngine           # noqa: E402
-
-from src.extraction.discharge_extractor import extract_plan
-from src.extraction.adapter import extraction_to_plan
 
 DISCLAIMER = ("Research prototype. Not clinically validated and not medical advice. "
               "In an emergency, contact emergency services.")
