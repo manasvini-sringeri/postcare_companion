@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { AddPatientPanel } from './components/AddPatientPanel';
 import { AlertsPanel } from './components/AlertsPanel';
@@ -10,6 +10,220 @@ import {
   InMemoryMockPatientRepository,
 } from './services/mockPatientRepository';
 import type { PatientRecord } from './types/patient';
+import { api } from './services/api';
+
+
+interface DbPatient {
+  patient_id: string;
+  age_group: string | null;
+  sex: string | null;
+  diagnosis: string | null;
+  discharge_date: string | null;
+}
+
+interface DbCheckin {
+  checkin_id: number;
+  patient_id: string;
+  date: string;
+  answers: {
+    pain?: number;
+    pain_score?: number;
+    wellbeing?: string;
+    difficulties?: string;
+    temperature?: number;
+    symptoms?: Record<string, boolean | string>;
+    [key: string]: unknown;
+  };
+}
+
+function LiveCheckinsPanel() {
+  const [patients, setPatients] = useState<DbPatient[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [checkins, setCheckins] = useState<DbCheckin[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadPatients = async () => {
+    try {
+      const data = await api.getDbPatients();
+      setPatients(data);
+
+      if (data.length > 0) {
+        setSelectedId((current) =>
+          data.some((p: DbPatient) => p.patient_id === current)
+            ? current
+            : data[0].patient_id
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load patients');
+    }
+  };
+
+  const loadCheckins = async (patientId: string) => {
+    if (!patientId) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const data = await api.getPatientCheckins(patientId);
+      setCheckins(data);
+    } catch (err) {
+      setCheckins([]);
+      setError(err instanceof Error ? err.message : 'Could not load check-ins');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadPatients();
+  }, []);
+
+  useEffect(() => {
+    if (selectedId) {
+      void loadCheckins(selectedId);
+    }
+  }, [selectedId]);
+
+  const selectedPatient = patients.find(
+    (p) => p.patient_id === selectedId
+  );
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">
+            Live Patient Check-ins
+          </h2>
+          <p className="text-xs text-slate-500">
+            Records retrieved directly from the Patient App database
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            void loadPatients();
+            if (selectedId) void loadCheckins(selectedId);
+          }}
+          className="rounded-md border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-slate-100"
+        >
+          Refresh
+        </button>
+      </div>
+
+      <div className="mt-4">
+        <label className="text-xs font-medium text-slate-600">
+          Select patient
+        </label>
+        <select
+          value={selectedId}
+          onChange={(e) => setSelectedId(e.target.value)}
+          className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          {patients.map((p) => (
+            <option key={p.patient_id} value={p.patient_id}>
+              {p.patient_id} — {p.diagnosis || 'Diagnosis unavailable'}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {selectedPatient && (
+        <div className="mt-3 rounded-md bg-slate-50 p-3 text-sm">
+          **{selectedPatient.patient_id}**
+
+          <p className="text-slate-600">
+            Diagnosis: {selectedPatient.diagnosis || 'Not available'}
+          </p>
+          <p className="text-slate-600">
+            Discharge date: {selectedPatient.discharge_date || 'Not available'}
+          </p>
+        </div>
+      )}
+
+      {loading && <p className="mt-4 text-sm">Loading check-ins...</p>}
+
+      {error && (
+        <p className="mt-4 text-sm text-red-700">{error}</p>
+      )}
+
+      {!loading && !error && checkins.length === 0 && (
+        <p className="mt-4 text-sm text-slate-500">
+          No check-ins recorded for this patient.
+        </p>
+      )}
+
+      <div className="mt-4 space-y-3">
+        {checkins.map((c) => (
+          <div
+            key={c.checkin_id}
+            className="rounded-md border border-slate-200 p-4"
+          >
+            <div className="flex justify-between gap-3">
+              <h3 className="font-semibold text-sm">
+                Daily Check-in
+              </h3>
+              <span className="text-xs text-slate-500">{c.date}</span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-slate-500">Pain score</p>
+                <p className="font-semibold">
+                  {c.answers.pain_score ?? c.answers.pain ?? 'Not recorded'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-500">Temperature</p>
+                <p className="font-semibold">
+                  {c.answers.temperature != null
+                    ? `${c.answers.temperature} °C`
+                    : 'Not recorded'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-500">Wellbeing</p>
+                <p className="font-semibold">
+                  {c.answers.wellbeing ?? 'Not recorded'}
+                </p>
+              </div>
+            </div>
+
+            {c.answers.difficulties && (
+              <p className="mt-3 text-sm">
+                **Reported difficulties:** {c.answers.difficulties}
+              </p>
+            )}
+
+            {c.answers.symptoms && (
+              <div className="mt-3">
+                <p className="mb-2 text-xs font-semibold text-slate-600">
+                  Reported symptoms
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(c.answers.symptoms).map(([name, value]) => (
+                    <span
+                      key={name}
+                      className="rounded bg-slate-100 px-2 py-1 text-xs"
+                    >
+                      {name.replaceAll('_', ' ')}: {String(value)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export default function App() {
   const repositoryRef = useRef<InMemoryMockPatientRepository | null>(null);
@@ -167,6 +381,8 @@ export default function App() {
               </div>
             </section>
 
+          <LiveCheckinsPanel />
+          
             <AlertsPanel
               alerts={alerts}
               acknowledgedMap={acknowledgedMap}
